@@ -399,7 +399,9 @@ que o AG reduz a iAUC:
   *Journal of Artificial Intelligence Research* 80, 2024.
 
 **Dados e licença.** O CGMacros é distribuído sob CC BY-NC-SA 4.0 (uso não comercial, com compartilhamento pela mesma
-licença). Cite Das et al. (2025) e a PhysioNet ao usar a base.
+licença). Cite Das et al. (2025) e a PhysioNet ao usar a base. Neste repositório, o **código** é MIT (`LICENSE`), e as
+**figuras e tabelas** derivadas da base seguem a CC BY-NC-SA 4.0 (`docs/LICENSE.md`). O `CITATION.cff` traz como citar o
+trabalho. Os dados não são redistribuídos aqui: cada pessoa os baixa do PhysioNet.
 
 ## 5. Como reproduzir
 
@@ -473,7 +475,8 @@ uv run pytest -q
 ```
 Recomendador-Glicose/
 ├── docs/
-│   └── figuras/  # gráficos deste README
+│   ├── figuras/  # gráficos deste README
+│   └── LICENSE.md
 ├── scripts/      # download dos dados
 │   └── baixar_dados.py
 ├── src/          # código-fonte
@@ -515,7 +518,9 @@ Recomendador-Glicose/
 │   ├── test_simulador.py
 │   └── test_validacao.py
 ├── .gitignore
+├── CITATION.cff
 ├── CONTRIBUTING.md
+├── LICENSE
 ├── pyproject.toml
 └── README.md
 ```
