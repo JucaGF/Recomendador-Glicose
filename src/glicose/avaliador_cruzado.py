@@ -39,7 +39,7 @@ SEMENTE = 0
 # A frente do NSGA-II tem dezenas de planos por execução e não entra na comparação.
 FORA = ("nsga2_frente",)
 REFERENCIAS = ("habito", "real", "aleatoria", "menos_carbo_caminhada")
-AVALIADORES = {"rede": "rede (guiou o AG)", "xgboost": "XGBoost (não guiou)"}
+AVALIADORES = {"rede": "rede", "xgboost": "XGBoost"}
 AZUL, LARANJA, CINZA = "#257de0", "#f47230", "#666666"
 
 
@@ -93,22 +93,25 @@ def contrastes(
     bootstrap: int = BOOTSTRAP,
     semente: int = SEMENTE,
     referencias: tuple[str, ...] = REFERENCIAS,
+    estrategia: str = "ag",
 ) -> pd.DataFrame:
-    """Diferença pareada por participante da iAUC de D9 entre o AG e cada referência.
+    """Diferença pareada por participante da iAUC de D9 entre uma estratégia e cada referência.
 
-    Negativa quer dizer que o AG reduz a iAUC. O Holm corrige dentro de cada avaliador.
+    A estratégia é o AG guiado pela rede, salvo se `estrategia` disser outra.
+
+    Negativa quer dizer que a estratégia reduz a iAUC. O Holm corrige dentro de cada avaliador.
 
     Returns:
         Uma linha por avaliador e referência, com a mediana, o intervalo e os valores p.
     """
     rng = np.random.default_rng(semente)
-    ag = d9.xs("ag", level="estrategia")
+    comparada = d9.xs(estrategia, level="estrategia")
     linhas = []
     for avaliador in AVALIADORES:
         familia = []
         for referencia in referencias:
             base = d9.xs(referencia, level="estrategia")[avaliador]
-            diferenca = (ag[avaliador] - base).dropna().to_numpy()
+            diferenca = (comparada[avaliador] - base).dropna().to_numpy()
             mediana, inferior, superior = ic_mediana(diferenca, bootstrap, rng)
             familia.append(
                 {
@@ -142,7 +145,7 @@ def medianas(d9: pd.DataFrame) -> pd.DataFrame:
     return d9.groupby("estrategia").median()
 
 
-def desenhar(d9: pd.DataFrame, pasta: Path = PASTA) -> None:
+def desenhar(d9: pd.DataFrame, pasta: Path = PASTA, arquivo: str = "avaliador_cruzado.png") -> None:
     """iAUC de D9 por estratégia e avaliador (mediana entre participantes)."""
     tabela = medianas(d9)
     ordem = tabela["rede"].sort_values().index
@@ -163,7 +166,7 @@ def desenhar(d9: pd.DataFrame, pasta: Path = PASTA) -> None:
     for lado in ("top", "right"):
         eixo.spines[lado].set_visible(False)
     figura.tight_layout()
-    figura.savefig(pasta / "avaliador_cruzado.png", dpi=150)
+    figura.savefig(pasta / arquivo, dpi=150)
     plt.close(figura)
 
 

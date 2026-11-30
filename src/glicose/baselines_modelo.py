@@ -51,15 +51,19 @@ def linear_carbo(treino: Particao, teste: Particao) -> np.ndarray:
     return modelo.predict(teste.atributos[["carbo"]])
 
 
-def xgboost(treino: Particao, teste: Particao) -> np.ndarray:
-    """XGBoost com perda absoluta, treinado em todos os atributos."""
-    modelo = XGBRegressor(
+def construir_xgboost() -> XGBRegressor:
+    """XGBoost com perda absoluta e os hiperparâmetros do estudo, ainda sem treino."""
+    return XGBRegressor(
         n_estimators=XGBOOST_ARVORES,
         max_depth=XGBOOST_PROFUNDIDADE,
         learning_rate=XGBOOST_TAXA_APRENDIZADO,
         objective="reg:absoluteerror",
     )
-    return modelo.fit(treino.atributos, treino.iauc).predict(teste.atributos)
+
+
+def xgboost(treino: Particao, teste: Particao) -> np.ndarray:
+    """XGBoost com perda absoluta, treinado em todos os atributos."""
+    return construir_xgboost().fit(treino.atributos, treino.iauc).predict(teste.atributos)
 
 
 BASELINES = {"media": media_participante, "linear": linear_carbo, "xgboost": xgboost}
