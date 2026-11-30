@@ -14,6 +14,7 @@ COLUNAS = {
     "Dexcom GL": "dexcom",
     "Libre GL": "libre",
     "METs": "mets",
+    "HR": "fc",
     "Meal Type": "refeicao",
     "Carbs": "carbo",
     "Protein": "proteina",
@@ -78,8 +79,8 @@ def ler_participante(participante: int) -> pd.DataFrame:
         participante: Número do participante.
 
     Returns:
-        Tabela indexada por `instante`, com glicose dos dois sensores, METs, tipo da
-        refeição, macros e caminho da foto.
+        Tabela indexada por `instante`, com glicose dos dois sensores, METs, frequência
+        cardíaca, tipo da refeição, macros e caminho da foto.
     """
     pasta = pasta_dados() / "CGMacros" / f"CGMacros-{participante:03d}"
     bruto = pd.read_csv(pasta / f"CGMacros-{participante:03d}.csv")
