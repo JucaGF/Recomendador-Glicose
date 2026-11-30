@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "Se usar este trabalho, cite-o, e cite também o artigo da base CGMacros (Das et al., 2025)."
+title: "Recomendador de glicose com CGMacros"
+type: software
+authors:
+  - family-names: "Félix"
+    given-names: "Joaquim Germano"
+  - family-names: "Silva"
+    given-names: "Miguel Mochizuki"
+repository-code: "https://github.com/JucaGF/Recomendador-Glicose"
+license: MIT
