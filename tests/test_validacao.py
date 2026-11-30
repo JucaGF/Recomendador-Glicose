@@ -15,8 +15,10 @@ from glicose.validacao import (
     analisar,
     com_perda,
     dobras,
+    gravar_previsoes,
     holm,
     ic_mediana,
+    ler_previsoes,
     metricas_por_participante,
     p_wilcoxon,
     particao_conhecida,
@@ -143,3 +145,11 @@ def test_protocolo_completo_gera_as_tabelas_no_formato_esperado(sinteticos):
     assert (contrastes["ic_inferior"] <= contrastes["ic_superior"]).all()
     assert set(tabelas["calibracao"]["cenario"]) == {"ii", "i"}
     assert not tabelas["decis"].empty
+
+
+def test_ler_previsoes_junta_os_arquivos_e_avisa_quando_nao_ha_nenhum(tmp_path):
+    with pytest.raises(FileNotFoundError, match="--etapa treinar"):
+        ler_previsoes(tmp_path)
+    for perda in ("mae", "mse"):
+        gravar_previsoes(pd.DataFrame({"x": [1, 2]}).assign(perda=perda), (perda,), tmp_path)
+    assert len(ler_previsoes(tmp_path)) == 4

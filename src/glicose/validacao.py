@@ -470,6 +470,8 @@ def gravar_previsoes(previsoes: pd.DataFrame, perdas: tuple[str, ...], pasta: Pa
 def ler_previsoes(pasta: Path = PASTA) -> pd.DataFrame:
     """Junta todos os arquivos `previsoes_*.parquet` de `pasta`."""
     arquivos = sorted(pasta.glob("previsoes_*.parquet"))
+    if not arquivos:
+        raise FileNotFoundError(f"sem previsoes_*.parquet em {pasta}, rode --etapa treinar antes")
     return pd.concat([pd.read_parquet(arquivo) for arquivo in arquivos], ignore_index=True)
 
 
@@ -509,6 +511,7 @@ def main() -> None:
     parser.add_argument("--etapa", choices=("treinar", "analisar", "tudo"), default="tudo")
     args = parser.parse_args()
 
+    previsoes = None
     if args.etapa != "analisar":
         refeicoes = pd.read_parquet(ARTEFATOS / "refeicoes.parquet")
         perfis = pd.read_parquet(ARTEFATOS / "perfis.parquet")
@@ -518,7 +521,9 @@ def main() -> None:
         )
         gravar_previsoes(previsoes, perdas)
     if args.etapa != "treinar":
-        tabelas = analisar(ler_previsoes(), args.bootstrap, args.semente)
+        # No "tudo" analisa só o que acabou de treinar, sem misturar rodadas antigas da pasta.
+        previsoes = ler_previsoes() if previsoes is None else previsoes
+        tabelas = analisar(previsoes, args.bootstrap, args.semente)
         gravar_resultados(tabelas)
         imprimir(tabelas, args.bootstrap)
 
