@@ -30,6 +30,8 @@ resposta de glicose prevista depois de cada refeição, respeitando o que a pess
 2. Medir esse simulador com rigor estatístico: pessoa nova e pessoa conhecida, intervalos de confiança e testes pareados.
 3. Comparar o simulador com baselines simples e com o que os autores do CGMacros reportam para a mesma base.
 4. Otimizar o plano com um algoritmo genético e checar o quanto ele explora os defeitos do simulador.
+5. Medir a qualidade da decisão que o simulador sustenta, e não só o erro de cada previsão: se ele ordena as refeições
+   da mesma pessoa e se escolhe bem entre elas (acerto de par, acerto do melhor e regret).
 
 **O que o trabalho não afirma.** Os ganhos do plano são previsões do simulador. Nenhum plano foi testado em pessoas, e o
 sistema não é uma recomendação clínica.
@@ -83,7 +85,7 @@ A réplica da seção 3.1 usa os dois alvos nas mesmas condições deles.
 | Regressão linear | iAUC contra o carboidrato, sem mais atributos |
 | XGBoost | 300 árvores de profundidade 3, perda absoluta, todos os atributos |
 | **Artigo (baseline dos autores)** | XGBoost com 80 árvores de profundidade 1, taxa 0,2 e L1 = 1, sobre macros, glicose de base e exames, um participante fora por vez, só nos cafés |
-| Busca aleatória, menos carbo, hábito, ótimo exato | Baselines do plano, comparados ao AG na seção 3.4 |
+| Busca aleatória, menos carbo, hábito, ótimo exato | Baselines do plano, comparados ao AG na seção 3.5 |
 
 ### 2.5 Protocolo de avaliação e métricas
 
@@ -97,6 +99,35 @@ O **cenário ii (pessoa nova)** usa o GroupKFold por participante, repetido 5 ve
 - A **calibração** compara o desvio entre as 5 redes com o erro real.
 - Na réplica do artigo, as métricas são as dele (correlação juntando todas as refeições) e, além delas, a correlação
   **dentro da pessoa**, que é o que um recomendador usa para ordenar refeições da mesma pessoa.
+
+### 2.6 Métricas de decisão
+
+O MAE mede o erro de cada previsão, mas o recomendador **escolhe**. Um modelo que erra sempre o mesmo valor ordena as
+refeições perfeitamente, e um modelo com MAE menor pode errar a ordem de refeições próximas. As medidas abaixo avaliam
+a escolha. Elas vêm da literatura de ranking e da de otimização guiada por previsão (*decision-focused learning*).
+
+**Conjunto de decisão.** Para cada participante $p$ e tipo de refeição $\tau$, o conjunto $S_{p,\tau}$ reúne as refeições
+de D7 a D9 (cerca de 3), com iAUC medida $y_i$ e prevista $\hat{y}_i$. O modelo escolhe $\hat{\imath} = \arg\min_i \hat{y}_i$, e a
+melhor refeição é $i^\star = \arg\min_i y_i$.
+
+| Medida | Definição | Referência e acaso |
+|---|---|---|
+| **Acerto de par** | $A = \frac{1}{\lvert P \rvert} \sum_{(i,j) \in P} \left[ \mathbb{1}(\hat{y}_i < \hat{y}_j \Leftrightarrow y_i < y_j) \right]$, com $P$ os pares de $S$ com $y_i \neq y_j$ e empate na previsão valendo $\tfrac{1}{2}$ | Concordância de Harrell (1982), o C-index. Sem empates, $\tau = 2A - 1$ (tau de Kendall, 1938). Acaso: 0,5 |
+| **Acerto do melhor (top-1)** | Fração dos conjuntos em que $\hat{\imath} = i^\star$ | Taxa de acerto (*hit rate*) com $k = 1$. Acaso: $1/\lvert S \rvert$ (0,35 nos nossos conjuntos) |
+| **Regret** | $R(S) = y_{\hat{\imath}} - \min_j y_j$, em mg/dL·min | Regret de decisão (Elmachtoub e Grigas, 2022; revisão em Mandi et al., 2024). Acaso: $\bar{y} - \min_j y_j$ |
+| **Regret evitado** | $1 - \mathbb{E}[R] \,/\, \mathbb{E}[R_{\text{acaso}}]$ | 0 = escolher ao acaso, 1 = sempre a melhor |
+
+- O acerto de par também sai restrito aos pares com diferença medida acima de 1000 mg/dL·min. O corte é arbitrário e
+  serve de sensibilidade (a diferença média entre duas repetições do mesmo shake é de ~1800).
+- Os empates na previsão se resolvem em média, como se o desempate fosse sorteado, então nada depende de semente.
+  O baseline da média da pessoa prevê um valor constante, e por isso é o acaso por construção.
+- Não usamos o NDCG (Järvelin e Kekäläinen, 2002) nem o top-$k$ com $k > 1$: com cerca de 3 refeições por conjunto, eles
+  ficam degenerados.
+- A unidade estatística é o participante. Os intervalos de 95% vêm de bootstrap sobre participantes (razão das somas
+  entre participantes). Os contrastes entre modelos usam a média das diferenças pareadas por participante, com
+  Wilcoxon e correção de Holm dentro de cada medida.
+- **Limite do desenho:** os conjuntos são refeições que a pessoa de fato comeu, em dias e horários diferentes, e não
+  alternativas do cardápio para o mesmo momento. A medida é observacional e não é um regret contrafactual.
 
 ## 3. Resultados e discussão
 
@@ -182,7 +213,46 @@ participante (negativa quer dizer que a rede erra menos), o intervalo de 95% e o
 
 ![Calibração da incerteza](docs/figuras/calibracao.png)
 
-### 3.4 O plano e o que o simulador deixa explorar
+### 3.4 O erro alto atrapalha a decisão?
+
+Com as previsões da validação (120 conjuntos de decisão de 42 participantes, a maioria com 3 refeições), as medidas da seção 2.6 mostram que não
+tanto quanto o MAE sugere. Cada célula é o valor com o intervalo de 95%.
+
+![Acerto de par, acerto do melhor e regret evitado](docs/figuras/decisao.png)
+
+Pessoa nova:
+
+| Modelo | Acerto de par | Acerto do melhor | Regret (mg/dL·min) | Regret evitado |
+|---|---|---|---|---|
+| Rede | 0,73 [0,68, 0,77] | 0,64 [0,55, 0,72] | 669 [449, 921] | 0,61 [0,47, 0,74] |
+| XGBoost | 0,72 [0,67, 0,76] | 0,63 [0,54, 0,72] | 644 [407, 931] | 0,62 [0,46, 0,76] |
+| Regressão linear | 0,66 [0,61, 0,71] | 0,59 [0,49, 0,68] | 843 [611, 1089] | 0,51 [0,37, 0,63] |
+| Média da pessoa (= acaso) | 0,50 | 0,35 | 1704 [1418, 2031] | 0 |
+
+Pessoa conhecida:
+
+| Modelo | Acerto de par | Acerto do melhor | Regret (mg/dL·min) | Regret evitado |
+|---|---|---|---|---|
+| Rede | 0,74 [0,69, 0,79] | 0,65 [0,56, 0,74] | 580 [374, 810] | 0,66 [0,53, 0,78] |
+| XGBoost | 0,70 [0,65, 0,76] | 0,58 [0,49, 0,67] | 784 [507, 1106] | 0,54 [0,38, 0,69] |
+| Regressão linear | 0,66 [0,61, 0,71] | 0,59 [0,50, 0,68] | 843 [609, 1090] | 0,51 [0,37, 0,64] |
+| Média da pessoa (= acaso) | 0,50 | 0,35 | 1704 [1417, 2032] | 0 |
+
+- **A rede decide bem acima do acaso.** Ela acerta 73% dos pares na pessoa nova (77% entre os pares com diferença acima
+  de 1000 mg/dL·min), escolhe a melhor refeição em 64% dos conjuntos contra 35% do acaso e evita 61% do regret.
+- **Contra o acaso, a diferença é grande.** O regret cai em média 1029 mg/dL·min (IC de −1362 a −718) na pessoa nova e
+  1115 (IC de −1450 a −818) na conhecida, e o acerto de par sobe 0,23 e 0,25 (Holm < 0,001 nos dois).
+- **Contra a regressão linear, a rede ordena melhor.** O acerto de par é 0,066 maior na pessoa nova (IC de 0,028 a 0,101,
+  Holm 0,011) e 0,083 na conhecida (IC de 0,042 a 0,122, Holm 0,004). No regret, a diferença não resiste à correção
+  (Holm 0,46 e 0,10).
+- **Contra o XGBoost, não há diferença.** Na pessoa nova, o acerto de par difere em +0,009 (IC de −0,040 a 0,063) e o
+  regret em +30 (IC de −260 a 262). Na pessoa conhecida, a rede leva vantagem aparente (+0,034 no acerto de par,
+  −189 no regret), mas os intervalos incluem zero (Holm 0,31 e 0,46).
+- **Conhecer a pessoa pouco muda a decisão.** O regret da rede cai 86 (IC de −200 a −3, Holm 0,46) e o acerto de par
+  sobe 0,017 (IC de 0,004 a 0,032, Holm 0,08). A vantagem de conhecer a pessoa, clara no MAE, não aparece de forma
+  robusta na escolha.
+
+### 3.5 O plano e o que o simulador deixa explorar
 
 Nos 40 participantes com D7 a D9 completos, o AG chega perto do ótimo exato e vence a busca aleatória. A tabela traz a
 iAUC prevista de D9 (mg/dL·min), média por pessoa em cada grupo. Os valores são os da rodada documentada na PR #7. Para
@@ -208,7 +278,7 @@ ganhos são previsões do simulador, e as análises da PR #9 mostram onde ele en
 - **A personalização é fraca.** Os 40 planos ótimos são só 8 dias diferentes, e o próprio plano é estritamente o melhor
   para o dono em 3 de 40 casos.
 
-### 3.5 Discussão
+### 3.6 Discussão
 
 1. **O erro é do tamanho que a literatura mostra.** O ρ de 0,64 dos autores e o 0,67 da réplica coincidem, e o simulador
    em D7 a D9 (Pearson 0,58) cobre refeições bem mais variadas que os shakes do café.
@@ -216,7 +286,10 @@ ganhos são previsões do simulador, e as análises da PR #9 mostram onde ele en
    refeições dela. O Spearman de 0,58 a 0,67 é o resultado defensável, e o recomendador depende dele.
 3. **Mais colunas não ajudam com 44 pessoas.** O que reduz o erro é conhecer a pessoa, e os dias de hábito do próprio
    participante já entram no treino na pessoa conhecida.
-4. **A conclusão sobre o plano depende do simulador.** O AG explora o que a rede promete onde ela extrapola, e só as
+4. **O erro alto não impede escolhas boas.** A rede acerta 73% dos pares e evita 61% do regret, e o MAE por refeição não
+   mostra isso. A decisão também desfaz a diferença que o MAE deixa em aberto entre a rede e o XGBoost: na escolha, eles
+   empatam. O que o recomendador precisa, ordenar refeições da mesma pessoa, a base sustenta melhor do que prever o valor.
+5. **A conclusão sobre o plano depende do simulador.** O AG explora o que a rede promete onde ela extrapola, e só as
    travas (cardápio, horário e distância ao hábito) seguram esse ganho.
 
 ## 4. Considerações finais
@@ -225,6 +298,7 @@ ganhos são previsões do simulador, e as análises da PR #9 mostram onde ele en
 
 - Uma rede com estrutura monotônica empata em acurácia com o XGBoost, e o que a justifica é a estrutura, não a precisão.
 - O erro por refeição tem um piso alto, e a validação do trabalho o mede com intervalos e testes pareados.
+- Apesar do erro, a rede ordena bem as refeições da mesma pessoa (73% dos pares) e evita 61% do regret contra o acaso.
 - O AG reduz a iAUC prevista e se mantém perto do ótimo exato, desde que as travas do cardápio estejam ligadas.
 - Replicamos a validação dos autores e vemos que o desempenho deles vem sobretudo da diferença entre pessoas.
 
@@ -236,14 +310,37 @@ ganhos são previsões do simulador, e as análises da PR #9 mostram onde ele en
 - A rodada completa da validação foi feita uma vez, com a semente 0, e a réplica usa uma única divisão de cada alvo.
 - O cenário "pessoa nova" não é cold-start: as features de perfil vêm de D1 a D6 da própria pessoa de teste.
 - O contraste "rede contra média, pessoa nova" tem IC e Wilcoxon discordando (Holm 0,023 com IC que inclui zero).
+- As medidas de decisão usam refeições realmente comidas, em dias e horários diferentes, e não alternativas do cardápio
+  para o mesmo momento. Há cerca de 3 refeições por conjunto e 120 conjuntos, e a diferença entre rede e XGBoost não é
+  resolvida com esse tamanho.
 
 **Trabalhos futuros.**
 
 - Avaliar o plano com um segundo simulador (o XGBoost, por exemplo), em vez do que o guiou.
+- Medir o regret com alternativas reais do cardápio para o mesmo momento, o que pede um experimento e não só dados
+  observacionais.
+- Prever a curva de glicose com histórico e encadear as refeições do plano com uma GRU ficam como extensões. O teste
+  com atributos da refeição anterior (XGBoost) deu um efeito pequeno e inconclusivo (−49 mg/dL·min no MAE, IC de −105 a 28).
 - Ajuste fino da rede por pessoa, com os dias de hábito dela.
 - Testar se as fotos explicam a variação entre refeições de macros iguais, nos jantares livres, onde o rótulo dos macros
   é menos confiável. A foto ainda não entra no modelo.
 - Usar o desvio entre as redes na aptidão do AG, depois de calibrá-lo.
+
+### Referências
+
+- Das, A., Kerr, D., Glanz, N., Bevier, W., Santiago, R., Gutierrez-Osuna, R., Mortazavi, B. J. CGMacros: a pilot scientific
+  dataset for personalized nutrition and diet monitoring. *Scientific Data* 12:1557, 2025.
+- Zeevi, D. et al. Personalized nutrition by prediction of glycemic responses. *Cell* 163(5):1079-1094, 2015.
+- Mendes-Soares, H. et al. Model of personalized postprandial glycemic response to food developed for an Israeli cohort
+  predicts responses in Midwestern American individuals. *The American Journal of Clinical Nutrition* 110:63-75, 2019.
+- Harrell, F. E., Califf, R. M., Pryor, D. B., Lee, K. L., Rosati, R. A. Evaluating the yield of medical tests. *JAMA*
+  247(18):2543-2546, 1982.
+- Kendall, M. G. A new measure of rank correlation. *Biometrika* 30(1-2):81-93, 1938.
+- Järvelin, K., Kekäläinen, J. Cumulated gain-based evaluation of IR techniques. *ACM Transactions on Information
+  Systems* 20(4):422-446, 2002.
+- Elmachtoub, A. N., Grigas, P. Smart "Predict, then Optimize". *Management Science* 68(1):9-26, 2022.
+- Mandi, J. et al. Decision-focused learning: foundations, state of the art, benchmark and future opportunities.
+  *Journal of Artificial Intelligence Research* 80, 2024.
 
 **Dados e licença.** O CGMacros é distribuído sob CC BY-NC-SA 4.0 (uso não comercial, com compartilhamento pela mesma
 licença). Cite Das et al. (2025) e a PhysioNet ao usar a base.
@@ -286,6 +383,7 @@ Cada etapa é um módulo do pacote `glicose`, e cada módulo entra no repositór
 6. `uv run python -m glicose.recomendar --participante 001` recomenda o plano de D7 a D9 de um participante.
 7. `uv run python -m glicose.validacao` mede o simulador com intervalos de confiança e testes pareados.
 8. `uv run python -m glicose.replicacao` refaz a validação dos autores e testa o restante da base.
+9. `uv run python -m glicose.decisao` mede o acerto de par, o acerto do melhor e o regret, a partir da saída de `validacao`.
 
 A validação aceita `--repeticoes` e `--perdas`. Cada perda é independente, então dá para treinar em processos separados
 e juntar depois:
@@ -295,7 +393,7 @@ uv run python -m glicose.validacao --etapa treinar --perdas mse
 uv run python -m glicose.validacao --etapa analisar
 ```
 
-O relatório sai no terminal, e as tabelas e as figuras ficam em `artefatos/validacao/` e `artefatos/replicacao/`. Uma
+O relatório sai no terminal, e as tabelas e as figuras ficam em `artefatos/validacao/`, `artefatos/replicacao/` e `artefatos/decisao/`. Uma
 execução da validação com semente 0 e 5 repetições leva cerca de 20 minutos com as três perdas em paralelo, na CPU. A
 réplica leva cerca de 20 segundos. As figuras deste README estão em `docs/figuras/`, copiadas de `artefatos/`.
 
@@ -328,6 +426,7 @@ Recomendador-Glicose/
 │       ├── ag_hiper.py
 │       ├── baselines_modelo.py
 │       ├── cardapio.py
+│       ├── decisao.py
 │       ├── diferenciais.py
 │       ├── esquema.py
 │       ├── experimentos.py
@@ -347,6 +446,7 @@ Recomendador-Glicose/
 │   ├── test_ag.py
 │   ├── test_ag_hiper.py
 │   ├── test_baixar_dados.py
+│   ├── test_decisao.py
 │   ├── test_diferenciais.py
 │   ├── test_otimizadores.py
 │   ├── test_perfil_cardapio.py
