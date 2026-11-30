@@ -372,8 +372,10 @@ def avaliar_conhecida(
     avaliados = (cafes["n_anteriores"] >= MINIMO_ANTERIORES).to_numpy()
     linhas = []
     for alvo in ALVOS:
-        modelos = {"artigo": ATRIBUTOS_ARTIGO, "+ histórico da pessoa": ATRIBUTOS_ARTIGO}
-        modelos["+ histórico da pessoa"] = [*ATRIBUTOS_ARTIGO, f"anterior_{alvo}"]
+        modelos = {
+            "artigo": ATRIBUTOS_ARTIGO,
+            "+ histórico da pessoa": [*ATRIBUTOS_ARTIGO, f"anterior_{alvo}"],
+        }
         erros = {}
         for nome, colunas in modelos.items():
             previsao = loso(cafes[colunas], cafes[alvo], cafes["participante"])[avaliados]
