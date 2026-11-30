@@ -141,6 +141,10 @@ de cada avaliador. O **otimismo** da rede é `iAUC da rede − iAUC do XGBoost`,
 O limite é que os dois modelos vêm dos mesmos dados e dos mesmos atributos. O cruzamento testa a robustez ao modelo e não
 mede a glicose de quem seguisse o plano.
 
+**Reotimização.** Para ver se o AG passa a heurística de menos carbo e caminhada máxima quando o juiz é outro modelo, o AG
+e a busca aleatória (com o mesmo número de avaliações) rodam de novo com o XGBoost no lugar da rede, em 10 sementes. Cada
+plano é medido nos dois modelos: o que guiou a busca e o que não guiou.
+
 ## 3. Resultados e discussão
 
 ### 3.1 Réplica da validação técnica dos autores
@@ -329,7 +333,49 @@ que o AG reduz a iAUC:
   avaliadores (Holm 0,36 e 0,18). O que o AG acrescenta além dela, dentro do cardápio, o avaliador não detecta.
 - **O ótimo da rede não é o do XGBoost.** O ótimo exato tem 1961 na rede e 3573 no XGBoost, pior que o AG (3477).
 
-### 3.7 Discussão
+### 3.7 O AG guiado pelo XGBoost passa a heurística?
+
+Reotimizei o AG e a busca aleatória com o XGBoost no lugar da rede (40 participantes, 10 sementes) e medi cada plano nos
+dois modelos. A tabela traz a mediana entre participantes da iAUC de D9 (mg/dL·min). Quando o modelo que mede é o que guiou
+a busca, ele é favorecido, e por isso a leitura cruza os dois.
+
+![iAUC de D9 por estratégia, com a rede e o XGBoost guiando](docs/figuras/reotimizacao.png)
+
+| Plano | Medido pela rede | Medido pelo XGBoost |
+|---|---|---|
+| AG guiado pela rede | 2298 | 3477 |
+| AG guiado pelo XGBoost | 3791 | 3034 |
+| Busca aleatória guiada pela rede | 3171 | 3787 |
+| Busca aleatória guiada pelo XGBoost | 4247 | 3172 |
+| Menos carbo e caminhada máxima | 2165 | 3468 |
+| Hábito | 10 972 | 11 243 |
+
+Diferença da iAUC de D9 do AG guiado pelo XGBoost contra cada referência (mediana por participante, intervalo de 95%).
+Negativa quer dizer que ele reduz a iAUC:
+
+| Referência | Medido pelo XGBoost (guiou) | Medido pela rede (não guiou) |
+|---|---|---|
+| Menos carbo e caminhada máxima | −399 [−545, −194] | +1430 [1144, 1641] |
+| AG guiado pela rede | −526 [−654, −404] | +1169 [1028, 1637] |
+| Busca aleatória guiada pelo XGBoost | −316 [−390, −235] | −430 [−531, −293] |
+| Hábito | −7425 [−8164, −6684] | −7228 [−7571, −6380] |
+
+Todos os contrastes têm Holm < 0,001.
+
+- **Com o XGBoost guiando e medindo, o AG passa a heurística** (−399, melhor em 82% dos participantes). Mas é o modelo
+  julgando o plano que ele mesmo escolheu.
+- **A rede, que não o guiou, vê o oposto.** O plano do AG guiado pelo XGBoost fica 1430 acima da heurística (melhor em 2%
+  dos participantes) e 1169 acima do AG guiado pela rede. A vantagem do AG sobre a heurística é específica do modelo que
+  o guiou.
+- **A heurística é a mais estável.** Ela fica entre os melhores planos nos dois modelos (2165 na rede e 3468 no XGBoost),
+  sem depender de qual modelo busca. É o que não precisa do modelo: pouco carbo e muita caminhada.
+- **Parte do ganho do AG é dos dados, não do modelo.** O plano do AG guiado pelo XGBoost ainda vence a busca aleatória
+  guiada por ele quando a rede mede (−430, melhor em 80% dos participantes), e todos os planos reduzem a iAUC do hábito em
+  mais de 7000.
+- **O AG fica mais perto do hábito.** A distância ao hábito (a medida do AG) tem mediana 1,2 no AG guiado pela rede e 1,1 no
+  guiado pelo XGBoost, contra 2,4 da heurística. Com a mesma iAUC prevista, o AG muda menos o que a pessoa come.
+
+### 3.8 Discussão
 
 1. **O erro é do tamanho que a literatura mostra.** O ρ de 0,64 dos autores e o 0,67 da réplica coincidem, e o simulador
    em D7 a D9 (Pearson 0,58) cobre refeições bem mais variadas que os shakes do café.
@@ -343,7 +389,9 @@ que o AG reduz a iAUC:
 5. **A conclusão sobre o plano depende do simulador, mas não só da rede.** O AG explora o que a rede promete onde ela
    extrapola, e só as travas (cardápio, horário e distância ao hábito) seguram esse ganho. O avaliador cruzado confirma
    o ganho sobre o hábito e sobre a busca aleatória, mas mostra que o AG não passa da heurística de menos carbo com
-   caminhada máxima, e que a rede promete cerca de 1400 mg/dL·min a menos do que o XGBoost vê.
+   caminhada máxima, e que a rede promete cerca de 1400 mg/dL·min a menos do que o XGBoost vê. Reotimizando com o XGBoost,
+   o AG passa a heurística só pelo modelo que o guiou (−399), e a rede mede o plano dele 1430 acima. O que sobrevive aos
+   dois modelos é o pouco carbo, a caminhada e a distância menor ao hábito do AG.
 
 ## 4. Considerações finais
 
@@ -354,15 +402,16 @@ que o AG reduz a iAUC:
 - Apesar do erro, a rede ordena bem as refeições da mesma pessoa (73% dos pares) e evita 61% do regret contra o acaso.
 - O AG reduz a iAUC prevista e se mantém perto do ótimo exato, desde que as travas do cardápio estejam ligadas. O ganho
   sobre o hábito e a busca aleatória resiste a um segundo modelo, mas o AG empata com a heurística de menos carbo e
-  caminhada máxima.
+  caminhada máxima. Guiado pelo XGBoost, ele passa a heurística só quando o XGBoost mede, e a rede mede o plano dele
+  pior.
 - Replicamos a validação dos autores e vemos que o desempenho deles vem sobretudo da diferença entre pessoas.
 
 **Limitações.**
 
 - São 44 pessoas, de um único estudo em protocolo controlado (cafés e almoços padronizados). O resultado pode não valer
   fora dele.
-- Nenhum plano foi testado em pessoas. A avaliação usa a rede que guiou o AG e um XGBoost treinado nos mesmos dados, e
-  o efeito da caminhada que os dois aprendem vem de dados observacionais.
+- Nenhum plano foi testado em pessoas. A avaliação usa a rede e um XGBoost treinados nos mesmos dados, e o efeito da
+  caminhada que os dois aprendem vem de dados observacionais.
 - A rodada completa da validação foi feita uma vez, com a semente 0, e a réplica usa uma única divisão de cada alvo.
 - O cenário "pessoa nova" não é cold-start: as features de perfil vêm de D1 a D6 da própria pessoa de teste.
 - O contraste "rede contra média, pessoa nova" tem IC e Wilcoxon discordando (Holm 0,023 com IC que inclui zero).
@@ -443,6 +492,7 @@ Cada etapa é um módulo do pacote `glicose`, e cada módulo entra no repositór
 8. `uv run python -m glicose.replicacao` refaz a validação dos autores e testa o restante da base.
 9. `uv run python -m glicose.decisao` mede o acerto de par, o acerto do melhor e o regret, a partir da saída de `validacao`.
 10. `uv run python -m glicose.avaliador_cruzado` reavalia com o XGBoost os planos de `experimentos` (rode-o antes).
+11. `uv run python -m glicose.reotimizacao` refaz o AG com o XGBoost no lugar da rede e compara (leva cerca de 10 minutos).
 
 A validação aceita `--repeticoes` e `--perdas`. Cada perda é independente, então dá para treinar em processos separados
 e juntar depois:
@@ -452,7 +502,7 @@ uv run python -m glicose.validacao --etapa treinar --perdas mse
 uv run python -m glicose.validacao --etapa analisar
 ```
 
-O relatório sai no terminal, e as tabelas e as figuras ficam em `artefatos/validacao/`, `artefatos/replicacao/`, `artefatos/decisao/` e `artefatos/avaliador_cruzado/`. Uma
+O relatório sai no terminal, e as tabelas e as figuras ficam em `artefatos/validacao/`, `artefatos/replicacao/`, `artefatos/decisao/`, `artefatos/avaliador_cruzado/` e `artefatos/reotimizacao/`. Uma
 execução da validação com semente 0 e 5 repetições leva cerca de 20 minutos com as três perdas em paralelo, na CPU. A
 réplica leva cerca de 20 segundos. As figuras deste README estão em `docs/figuras/`, copiadas de `artefatos/`.
 
@@ -499,6 +549,7 @@ Recomendador-Glicose/
 │       ├── plano.py
 │       ├── preparar.py
 │       ├── recomendar.py
+│       ├── reotimizacao.py
 │       ├── refeicoes.py
 │       ├── replicacao.py
 │       ├── simulador.py
@@ -513,6 +564,7 @@ Recomendador-Glicose/
 │   ├── test_otimizadores.py
 │   ├── test_perfil_cardapio.py
 │   ├── test_recomendar.py
+│   ├── test_reotimizacao.py
 │   ├── test_refeicoes.py
 │   ├── test_replicacao.py
 │   ├── test_simulador.py
