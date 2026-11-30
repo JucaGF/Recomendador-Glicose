@@ -29,7 +29,8 @@ resposta de glicose prevista depois de cada refeição, respeitando o que a pess
 1. Prever a resposta de glicose de 2 horas de cada refeição (a iAUC) com uma rede neural.
 2. Medir esse simulador com rigor estatístico: pessoa nova e pessoa conhecida, intervalos de confiança e testes pareados.
 3. Comparar o simulador com baselines simples e com o que os autores do CGMacros reportam para a mesma base.
-4. Otimizar o plano com um algoritmo genético e checar o quanto ele explora os defeitos do simulador.
+4. Otimizar o plano com um algoritmo genético e checar o quanto ele explora os defeitos do simulador, reavaliando o
+   plano com um segundo modelo (o avaliador cruzado).
 5. Medir a qualidade da decisão que o simulador sustenta, e não só o erro de cada previsão: se ele ordena as refeições
    da mesma pessoa e se escolhe bem entre elas (acerto de par, acerto do melhor e regret).
 
@@ -128,6 +129,17 @@ melhor refeição é $i^\star = \arg\min_i y_i$.
   Wilcoxon e correção de Holm dentro de cada medida.
 - **Limite do desenho:** os conjuntos são refeições que a pessoa de fato comeu, em dias e horários diferentes, e não
   alternativas do cardápio para o mesmo momento. A medida é observacional e não é um regret contrafactual.
+
+### 2.7 Avaliador cruzado do plano
+
+O AG minimiza a iAUC de D9 prevista pela rede, e por isso pode escolher planos que só a rede acha bons. O avaliador
+cruzado reavalia os mesmos planos com um XGBoost (o do baseline, treinado em D1 a D6 com os mesmos atributos) que não
+guiou a busca. Para cada participante e estratégia, a iAUC de D9 é a soma das três refeições do dia, com média entre as
+10 sementes. O contraste é o AG menos cada referência, pareado por participante, com bootstrap, Wilcoxon e Holm dentro
+de cada avaliador. O **otimismo** da rede é `iAUC da rede − iAUC do XGBoost`, em mediana por estratégia.
+
+O limite é que os dois modelos vêm dos mesmos dados e dos mesmos atributos. O cruzamento testa a robustez ao modelo e não
+mede a glicose de quem seguisse o plano.
 
 ## 3. Resultados e discussão
 
@@ -278,7 +290,46 @@ ganhos são previsões do simulador, e as análises da PR #9 mostram onde ele en
 - **A personalização é fraca.** Os 40 planos ótimos são só 8 dias diferentes, e o próprio plano é estritamente o melhor
   para o dono em 3 de 40 casos.
 
-### 3.6 Discussão
+### 3.6 O ganho do plano resiste a outro avaliador?
+
+Refiz `experimentos` (40 participantes, 10 sementes) e reavaliei os planos com o XGBoost. A tabela traz a mediana entre
+participantes da iAUC de D9 (mg/dL·min). A linha "real" cobre só os 17 participantes com D9 comparável com um plano.
+Os valores diferem dos da seção 3.5, que são médias por grupo da rodada da PR #7.
+
+![iAUC de D9 por estratégia, na rede e no XGBoost](docs/figuras/avaliador_cruzado.png)
+
+| Estratégia | Rede (guiou) | XGBoost | Otimismo da rede |
+|---|---|---|---|
+| D9 real (17) | 9285 | 8668 | +151 |
+| Hábito | 10 972 | 11 243 | −487 |
+| Menos carbo | 4028 | 4448 | −244 |
+| NSGA-II (joelho) | 4085 | 5511 | −1245 |
+| Busca aleatória | 3171 | 3787 | −1204 |
+| **AG** | **2298** | **3477** | **−1428** |
+| Menos carbo e caminhada máxima | 2165 | 3468 | −1329 |
+| Ótimo exato | 1961 | 3573 | −1875 |
+
+Diferença da iAUC de D9 do AG contra cada referência (mediana por participante, intervalo de 95%). Negativa quer dizer
+que o AG reduz a iAUC:
+
+| Referência | Rede | XGBoost | Participantes em que o AG é menor (XGBoost) |
+|---|---|---|---|
+| Hábito | −8311 [−8887, −7595] | −7008 [−7531, −6261] | 40 de 40 |
+| D9 real (17) | −6385 [−7664, −5726] | −4070 [−5912, −2651] | 17 de 17 |
+| Busca aleatória | −938 [−1076, −803] | −315 [−510, −177] | 90% |
+| Menos carbo e caminhada máxima | −21 [−175, 130] | +97 [−98, 307] | 45% |
+
+- **O ganho sobre o hábito, o comportamento real e a busca aleatória resiste ao XGBoost.** Os intervalos não incluem
+  zero nos dois avaliadores (Holm < 0,001). O ganho sobre o hábito cai de −8311 para −7008, e sobre a busca aleatória de
+  −938 para −315.
+- **A rede é mais otimista que o XGBoost com os planos de mais caminhada e menos carbo.** Em mediana, ela prevê uma iAUC
+  de D9 bem menor que a do XGBoost nesses planos, e o otimismo do AG (−1428) passa o da busca aleatória (−1204) por
+  pouco. Há sinal de que o AG explora a rede, mas a maior parte do otimismo aparece em qualquer plano desse tipo.
+- **O AG não supera a heurística simples.** O plano de menos carbo com a caminhada no máximo empata com o AG nos dois
+  avaliadores (Holm 0,36 e 0,18). O que o AG acrescenta além dela, dentro do cardápio, o avaliador não detecta.
+- **O ótimo da rede não é o do XGBoost.** O ótimo exato tem 1961 na rede e 3573 no XGBoost, pior que o AG (3477).
+
+### 3.7 Discussão
 
 1. **O erro é do tamanho que a literatura mostra.** O ρ de 0,64 dos autores e o 0,67 da réplica coincidem, e o simulador
    em D7 a D9 (Pearson 0,58) cobre refeições bem mais variadas que os shakes do café.
@@ -289,8 +340,10 @@ ganhos são previsões do simulador, e as análises da PR #9 mostram onde ele en
 4. **O erro alto não impede escolhas boas.** A rede acerta 73% dos pares e evita 61% do regret, e o MAE por refeição não
    mostra isso. A decisão também desfaz a diferença que o MAE deixa em aberto entre a rede e o XGBoost: na escolha, eles
    empatam. O que o recomendador precisa, ordenar refeições da mesma pessoa, a base sustenta melhor do que prever o valor.
-5. **A conclusão sobre o plano depende do simulador.** O AG explora o que a rede promete onde ela extrapola, e só as
-   travas (cardápio, horário e distância ao hábito) seguram esse ganho.
+5. **A conclusão sobre o plano depende do simulador, mas não só da rede.** O AG explora o que a rede promete onde ela
+   extrapola, e só as travas (cardápio, horário e distância ao hábito) seguram esse ganho. O avaliador cruzado confirma
+   o ganho sobre o hábito e sobre a busca aleatória, mas mostra que o AG não passa da heurística de menos carbo com
+   caminhada máxima, e que a rede promete cerca de 1400 mg/dL·min a menos do que o XGBoost vê.
 
 ## 4. Considerações finais
 
@@ -299,14 +352,17 @@ ganhos são previsões do simulador, e as análises da PR #9 mostram onde ele en
 - Uma rede com estrutura monotônica empata em acurácia com o XGBoost, e o que a justifica é a estrutura, não a precisão.
 - O erro por refeição tem um piso alto, e a validação do trabalho o mede com intervalos e testes pareados.
 - Apesar do erro, a rede ordena bem as refeições da mesma pessoa (73% dos pares) e evita 61% do regret contra o acaso.
-- O AG reduz a iAUC prevista e se mantém perto do ótimo exato, desde que as travas do cardápio estejam ligadas.
+- O AG reduz a iAUC prevista e se mantém perto do ótimo exato, desde que as travas do cardápio estejam ligadas. O ganho
+  sobre o hábito e a busca aleatória resiste a um segundo modelo, mas o AG empata com a heurística de menos carbo e
+  caminhada máxima.
 - Replicamos a validação dos autores e vemos que o desempenho deles vem sobretudo da diferença entre pessoas.
 
 **Limitações.**
 
 - São 44 pessoas, de um único estudo em protocolo controlado (cafés e almoços padronizados). O resultado pode não valer
   fora dele.
-- Nenhum plano foi testado em pessoas. A avaliação do plano usa o próprio simulador que o guiou.
+- Nenhum plano foi testado em pessoas. A avaliação usa a rede que guiou o AG e um XGBoost treinado nos mesmos dados, e
+  o efeito da caminhada que os dois aprendem vem de dados observacionais.
 - A rodada completa da validação foi feita uma vez, com a semente 0, e a réplica usa uma única divisão de cada alvo.
 - O cenário "pessoa nova" não é cold-start: as features de perfil vêm de D1 a D6 da própria pessoa de teste.
 - O contraste "rede contra média, pessoa nova" tem IC e Wilcoxon discordando (Holm 0,023 com IC que inclui zero).
@@ -316,7 +372,7 @@ ganhos são previsões do simulador, e as análises da PR #9 mostram onde ele en
 
 **Trabalhos futuros.**
 
-- Avaliar o plano com um segundo simulador (o XGBoost, por exemplo), em vez do que o guiou.
+- Medir a glicose de quem segue o plano, a única avaliação que não depende de um modelo.
 - Medir o regret com alternativas reais do cardápio para o mesmo momento, o que pede um experimento e não só dados
   observacionais.
 - Prever a curva de glicose com histórico e encadear as refeições do plano com uma GRU ficam como extensões. O teste
@@ -384,6 +440,7 @@ Cada etapa é um módulo do pacote `glicose`, e cada módulo entra no repositór
 7. `uv run python -m glicose.validacao` mede o simulador com intervalos de confiança e testes pareados.
 8. `uv run python -m glicose.replicacao` refaz a validação dos autores e testa o restante da base.
 9. `uv run python -m glicose.decisao` mede o acerto de par, o acerto do melhor e o regret, a partir da saída de `validacao`.
+10. `uv run python -m glicose.avaliador_cruzado` reavalia com o XGBoost os planos de `experimentos` (rode-o antes).
 
 A validação aceita `--repeticoes` e `--perdas`. Cada perda é independente, então dá para treinar em processos separados
 e juntar depois:
@@ -393,7 +450,7 @@ uv run python -m glicose.validacao --etapa treinar --perdas mse
 uv run python -m glicose.validacao --etapa analisar
 ```
 
-O relatório sai no terminal, e as tabelas e as figuras ficam em `artefatos/validacao/`, `artefatos/replicacao/` e `artefatos/decisao/`. Uma
+O relatório sai no terminal, e as tabelas e as figuras ficam em `artefatos/validacao/`, `artefatos/replicacao/`, `artefatos/decisao/` e `artefatos/avaliador_cruzado/`. Uma
 execução da validação com semente 0 e 5 repetições leva cerca de 20 minutos com as três perdas em paralelo, na CPU. A
 réplica leva cerca de 20 segundos. As figuras deste README estão em `docs/figuras/`, copiadas de `artefatos/`.
 
@@ -424,6 +481,7 @@ Recomendador-Glicose/
 │       ├── __init__.py
 │       ├── ag.py
 │       ├── ag_hiper.py
+│       ├── avaliador_cruzado.py
 │       ├── baselines_modelo.py
 │       ├── cardapio.py
 │       ├── decisao.py
@@ -445,6 +503,7 @@ Recomendador-Glicose/
 ├── tests/        # testes com pytest
 │   ├── test_ag.py
 │   ├── test_ag_hiper.py
+│   ├── test_avaliador_cruzado.py
 │   ├── test_baixar_dados.py
 │   ├── test_decisao.py
 │   ├── test_diferenciais.py
