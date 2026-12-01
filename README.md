@@ -10,6 +10,11 @@ O sistema recomenda refeições e caminhadas para os dias D7 a D9 de cada partic
 Uma rede Keras, treinada nos dias D1 a D6, prevê a glicose depois de cada refeição.
 Um algoritmo genético escolhe o plano que minimiza essa previsão sem fugir muito do hábito da pessoa.
 
+**Entrega e trabalho adicional.** O entregável da disciplina é o notebook [`projeto_final.ipynb`](projeto_final.ipynb), organizado
+nas fases do CRISP-DM e com os resultados e os gráficos já gravados (como rodar, na seção 5). Este repositório é o trabalho
+adicional: o pacote `glicose`, com a validação estatística, a réplica do artigo dos autores, as métricas de decisão, o
+avaliador cruzado e a reotimização, que sustentam os resultados das seções 3 e 4.
+
 ## Sumário
 
 1. [Objetivos](#1-objetivos)
@@ -478,9 +483,25 @@ Sem `GLICOSE_DADOS`, os dados vão para `data/`, que o git ignora.
 Se o zip já existe com o checksum certo, o script não baixa de novo.
 Se o checksum não confere, o script sai com erro e não extrai nada. Nesse caso, apague o zip e rode de novo.
 
+### Rode o notebook (entrega)
+
+O notebook `projeto_final.ipynb` segue as seis fases do CRISP-DM: entendimento do negócio e dos dados, preparação,
+modelagem, avaliação e implantação, mais uma seção de limitações. Ele traz uma versão enxuta do projeto (a rede Keras, o
+algoritmo genético e os baselines de modelo e de plano) e roda sozinho, sem importar o pacote `glicose`.
+
+```sh
+uv sync
+uv run jupyter lab projeto_final.ipynb
+```
+
+Na célula de parâmetros, aponte `DADOS` para a pasta que contém `CGMacros/`, ou use `BAIXAR = True` para o próprio notebook
+baixar os dados (657 MB, com conferência do SHA-256). `PARTICIPANTE` e `SEMENTE` escolhem de quem é o plano e a semente.
+O notebook já vem executado com o participante 1 e a semente 0. Rodar tudo leva alguns minutos, na CPU.
+
 ### Rode as etapas
 
-Cada etapa é um módulo do pacote `glicose`, e cada módulo entra no repositório em uma PR própria, nesta ordem.
+As etapas abaixo rodam o pacote completo, o trabalho adicional do repositório. Cada etapa é um módulo do pacote `glicose`, e
+cada módulo entra no repositório em uma PR própria, nesta ordem.
 
 1. `uv run python -m glicose.refeicoes` monta a tabela de refeições com a iAUC de 2 horas.
 2. `uv run python -m glicose.ag --falso` roda o algoritmo genético com um simulador falso.
@@ -573,6 +594,7 @@ Recomendador-Glicose/
 ├── CITATION.cff
 ├── CONTRIBUTING.md
 ├── LICENSE
+├── projeto_final.ipynb  # notebook da entrega, em CRISP-DM
 ├── pyproject.toml
 └── README.md
 ```
@@ -585,6 +607,7 @@ Cada módulo de `src/glicose/` tem um docstring de abertura que diz o que ele fa
 - Keras 3 com TensorFlow para a rede do simulador, e XGBoost e scikit-learn para os baselines e a validação.
 - pandas, NumPy, SciPy e PyArrow para as tabelas e os parquets em `artefatos/`. Matplotlib para as figuras.
 - pytest para os testes e ruff para o lint, com linhas de até 100 caracteres.
+- Jupyter, no grupo `dev`, para o notebook da entrega.
 
 ### Convenções de documentação
 
