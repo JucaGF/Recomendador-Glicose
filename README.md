@@ -497,6 +497,8 @@ uv run jupyter lab projeto_final.ipynb
 Na célula de parâmetros, aponte `DADOS` para a pasta que contém `CGMacros/`, ou use `BAIXAR = True` para o próprio notebook
 baixar os dados (657 MB, com conferência do SHA-256). `PARTICIPANTE` e `SEMENTE` escolhem de quem é o plano e a semente.
 O notebook já vem executado com o participante 1 e a semente 0. Rodar tudo leva alguns minutos, na CPU.
+O valor padrão de `DADOS` é `~/dados/cgmacros`, e não o `data/` do script de download, então ajuste-o se os dados estiverem em
+outro lugar. Com `BAIXAR = True`, o notebook baixa o zip mesmo que o script já tenha baixado o dele.
 
 ### Rode as etapas
 
